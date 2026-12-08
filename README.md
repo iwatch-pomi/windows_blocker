@@ -1,0 +1,78 @@
+# WindowsBlocker
+
+URL を入力するだけで、Windows 上のブラウザ全体でそのサイトをブロックする個人用アプリです。
+
+- **Chrome / Edge**: 全プロファイル（シークレット / InPrivate を含む）でブロック。ブラウザの設定画面からは解除できません。
+- **Firefox**: ブロック（Firefox の再起動後に反映）
+- **その他のブラウザ・アプリ**: hosts ファイルでドメインごとブロック
+- 登録済みサイトの一覧表示と解除。解除には **待ち時間（既定 60 秒）＋サイト名の手入力** が必要で、衝動的な解除を防ぎます。
+
+## 入手方法
+
+### GitHub Actions でビルドされた exe を使う
+1. リポジトリの **Actions** タブ → 最新の `build` ワークフローを開く
+2. 下部の **Artifacts** から `WindowsBlocker-win-x64` をダウンロードして展開
+3. `WindowsBlocker.exe` を好きな場所に置く（.NET のインストールは不要）
+
+### 自分でビルドする（.NET 8 SDK が必要）
+```powershell
+dotnet publish src/WindowsBlocker/WindowsBlocker.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o publish
+```
+`publish\WindowsBlocker.exe` ができます。
+
+## 使い方
+1. `WindowsBlocker.exe` をダブルクリック（管理者権限の確認が出るので「はい」）
+2. 入力欄に URL かドメインを入れて **ブロック**
+   - `youtube.com` … youtube.com とそのサブドメインすべて
+   - `https://www.youtube.com/shorts` … そのパス以下だけ（ブラウザのポリシーでのみブロック。hosts には書きません）
+3. 解除したいときは一覧で選んで **選択したサイトを解除…** → 待ち時間のあとサイト名を入力
+
+開いているタブは再読み込みすると反映されます。Chrome / Edge は数秒〜数十秒で自動反映されます。
+すぐ反映させたい場合は `chrome://policy` / `edge://policy` を開いて「ポリシーを再読み込み」を押してください。
+
+## 仕組み
+| 対象 | 書き込み先 |
+|---|---|
+| Chrome | `HKLM\SOFTWARE\Policies\Google\Chrome\URLBlocklist` |
+| Edge | `HKLM\SOFTWARE\Policies\Microsoft\Edge\URLBlocklist` |
+| Firefox | `HKLM\SOFTWARE\Policies\Mozilla\Firefox\WebsiteFilter\Block` |
+| hosts | `C:\Windows\System32\drivers\etc\hosts` の `# >>> WindowsBlocker` 〜 `# <<< WindowsBlocker` 区間 |
+
+- ブロックリストの本体は `C:\ProgramData\WindowsBlocker\blocklist.json` です。
+- 他のソフトや自分で書いたポリシー値・hosts の行はそのまま残し、このアプリが書いた分だけを管理します。
+- 起動時に毎回リストを反映し直すので、手で消してしまった場合も起動すれば元に戻ります。
+- 解除の待ち時間は `blocklist.json` の `UnblockWaitSeconds` で変えられます（アプリ再起動後に有効）。
+
+## 注意点
+- ポリシーを使うため、Chrome / Edge に「このブラウザは組織によって管理されています」と表示されます（ブラウザの仕様です）。
+- Windows Defender が、有名サイトの hosts 追記を「hosts の改ざん」として検出・元に戻すことがあります。
+  その場合も Chrome / Edge / Firefox はポリシー側でブロックされ続けます。
+- 衝動を抑えるための個人用ツールです。管理者権限を持つ本人がレジストリや hosts を直接編集すれば解除できます。
+
+## 動作確認チェックリスト
+1. exe を起動 → `youtube.com` を追加 → 状態欄がすべて `[OK]`
+2. Chrome の複数プロファイルと Edge で youtube.com を開く → ブロック画面になる。`chrome://policy` に `URLBlocklist` が表示される
+3. Firefox を再起動して開く → ブロックされる。`about:policies` に `WebsiteFilter` が表示される
+4. コマンドプロンプトで `ping youtube.com` → `0.0.0.0`（または `::`）に解決される
+5. 一覧から解除 → 待ち時間とサイト名入力のあと、各ブラウザで再び開ける・hosts の管理区間から消えている
+
+## 完全に削除する（アンインストール）
+アプリで全サイトを解除してから exe と `C:\ProgramData\WindowsBlocker` を削除するのが確実です。
+手動で消す場合は、管理者として次を実行し、hosts の `# >>> WindowsBlocker` 〜 `# <<< WindowsBlocker` の区間を削除してください。
+```powershell
+reg delete "HKLM\SOFTWARE\Policies\Google\Chrome\URLBlocklist" /f
+reg delete "HKLM\SOFTWARE\Policies\Microsoft\Edge\URLBlocklist" /f
+reg delete "HKLM\SOFTWARE\Policies\Mozilla\Firefox\WebsiteFilter\Block" /f
+Remove-Item -Recurse "C:\ProgramData\WindowsBlocker"
+```
+（上の `reg delete` は、他のソフトが同じキーに書いた値も消します。）
+
+## 開発
+```
+src/WindowsBlocker.Core/        URL の正規化、hosts 区間の書き換えなどの純ロジック（どの OS でもテスト可）
+src/WindowsBlocker/             WinForms アプリ本体（レジストリ・hosts への書き込み、画面）
+tests/WindowsBlocker.Core.Tests xUnit テスト
+```
+```bash
+dotnet test tests/WindowsBlocker.Core.Tests
+```
