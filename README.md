@@ -39,6 +39,11 @@ dotnet publish src/WindowsBlocker/WindowsBlocker.csproj -c Release -r win-x64 --
 | hosts | `C:\Windows\System32\drivers\etc\hosts` の `# >>> WindowsBlocker` 〜 `# <<< WindowsBlocker` 区間 |
 
 - ブロックリストの本体は `C:\ProgramData\WindowsBlocker\blocklist.json` です。
+  起動のたびに、このフォルダーのアクセス権を「Administrators と SYSTEM はフルコントロール、Users は読み取りのみ」に設定し直します
+  （ProgramData からの継承は切ります。中のファイルも所有者を Administrators にし、このフォルダーの権限を継承させます）。
+  フォルダーやファイルがジャンクション / シンボリックリンクになっている場合は、別の場所の権限を書き換えないよう起動を中止します。
+- 読み込み時に、各エントリを URL 入力時と同じルールでもう一度チェックします。不正なエントリ（改行の混入、IP アドレスなど）は
+  警告を出して無視し、設定ファイルからも削除します。表記ゆれ（`WWW.Example.com/path/` など）は正規化して重複をまとめます。
 - 他のソフトや自分で書いたポリシー値・hosts の行はそのまま残し、このアプリが書いた分だけを管理します。
 - 起動時に毎回リストを反映し直すので、手で消してしまった場合も起動すれば元に戻ります。
 - 解除の待ち時間は `blocklist.json` の `UnblockWaitSeconds` で変えられます（アプリ再起動後に有効）。

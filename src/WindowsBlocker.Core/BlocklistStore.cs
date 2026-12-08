@@ -37,7 +37,42 @@ public sealed class BlocklistData
 
     public bool Remove(BlockEntry entry) =>
         Sites.RemoveAll(s => string.Equals(s.ToEntry().Key, entry.Key, StringComparison.OrdinalIgnoreCase)) > 0;
+
+    /// <summary>
+    /// 各エントリを UrlNormalizer にもう一度通し、正規化した値に置き換える。
+    /// 不正なエントリ（手で編集された等）は取り除き、重複はまとめる。取り除いたエントリの説明を返す。
+    /// </summary>
+    public List<string> NormalizeSites()
+    {
+        var rejected = new List<string>();
+        var kept = new List<BlockedSite>();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var site in Sites)
+        {
+            var raw = (site?.Host ?? "") + (site?.Path ?? "");
+            BlockEntry entry;
+            try
+            {
+                entry = UrlNormalizer.Normalize(raw);
+            }
+            catch (ArgumentException ex)
+            {
+                rejected.Add($"{raw.ReplaceLineEndings(" ")} : {ex.Message.ReplaceLineEndings(" ")}");
+                continue;
+            }
+
+            if (!seen.Add(entry.Key)) continue;
+            kept.Add(new BlockedSite { Host = entry.Host, Path = entry.Path, AddedAt = site!.AddedAt });
+        }
+
+        Sites = kept;
+        return rejected;
+    }
 }
+
+/// <param name="Rejected">読み込み時に不正として取り除いたエントリの説明。</param>
+public sealed record LoadResult(BlocklistData Data, IReadOnlyList<string> Rejected);
 
 public static class BlocklistStore
 {
@@ -48,17 +83,21 @@ public static class BlocklistStore
         "WindowsBlocker",
         "blocklist.json");
 
-    /// <summary>ファイルが無ければ空のデータを返す。壊れている場合は例外（空で上書きしてブロックが消えないように）。</summary>
-    public static BlocklistData Load(string path)
+    /// <summary>
+    /// ファイルが無ければ空のデータを返す。JSON として壊れている場合は例外（空で上書きしてブロックが消えないように）。
+    /// 各エントリは UrlNormalizer で検証し直し、不正なものは取り除いて Rejected に入れる。
+    /// </summary>
+    public static LoadResult Load(string path)
     {
-        if (!File.Exists(path)) return new BlocklistData();
+        if (!File.Exists(path)) return new LoadResult(new BlocklistData(), Array.Empty<string>());
         var json = File.ReadAllText(path);
         var data = JsonSerializer.Deserialize<BlocklistData>(json, Options)
                    ?? throw new InvalidDataException($"設定ファイルを読み込めません: {path}");
         data.Sites ??= new();
         data.AppliedPolicyValues ??= new();
         if (data.UnblockWaitSeconds < 0) data.UnblockWaitSeconds = 0;
-        return data;
+        var rejected = data.NormalizeSites();
+        return new LoadResult(data, rejected);
     }
 
     /// <summary>一時ファイルに書いてから置き換える（書込中に落ちても壊れないように）。</summary>

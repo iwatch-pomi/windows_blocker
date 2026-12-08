@@ -79,9 +79,25 @@ internal sealed class MainForm : Form
 
     private void OnLoaded()
     {
+        var storeDir = Path.GetDirectoryName(_storePath)!;
         try
         {
-            _data = BlocklistStore.Load(_storePath);
+            // 読み込む前に、管理者と SYSTEM 以外が書き換えられないようにしておく
+            StoreFolderSecurity.Harden(storeDir);
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this,
+                $"設定フォルダーのアクセス権を設定できませんでした。\r\n{storeDir}\r\n\r\n{ex.Message}",
+                Text, MessageBoxButtons.OK, MessageBoxIcon.Error);
+            BeginInvoke(Close);
+            return;
+        }
+
+        IReadOnlyList<string> rejected;
+        try
+        {
+            (_data, rejected) = BlocklistStore.Load(_storePath);
         }
         catch (Exception ex)
         {
@@ -91,6 +107,15 @@ internal sealed class MainForm : Form
                 Text, MessageBoxButtons.OK, MessageBoxIcon.Error);
             BeginInvoke(Close);
             return;
+        }
+
+        if (rejected.Count > 0)
+        {
+            MessageBox.Show(this,
+                "設定ファイルに不正なエントリがあったため、無視しました（設定ファイルからも削除されます）。\r\n\r\n" +
+                string.Join("\r\n", rejected.Take(20)) +
+                (rejected.Count > 20 ? $"\r\n…ほか {rejected.Count - 20} 件" : ""),
+                Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
         }
 
         RefreshList();
