@@ -18,16 +18,15 @@ jobs:
       - name: Test
         run: dotnet test tests/WindowsBlocker.Core.Tests -c Release
 
-      - name: Publish single-file exe
-        run: >
-          dotnet publish src/WindowsBlocker/WindowsBlocker.csproj -c Release -r win-x64
-          --self-contained true
-          -p:PublishSingleFile=true
-          -p:IncludeNativeLibrariesForSelfExtract=true
-          -p:EnableCompressionInSingleFile=true
-          -o publish
+      # 発行の設定（展開なし・圧縮なし）は WindowsBlocker.csproj にある
+      - name: Publish
+        run: dotnet publish src/WindowsBlocker/WindowsBlocker.csproj -c Release -o publish
+
+      - name: List published files
+        shell: pwsh
+        run: Get-ChildItem publish -Recurse | Format-Table Length, FullName -AutoSize
 
       - uses: actions/upload-artifact@v4
         with:
           name: WindowsBlocker-win-x64
-          path: publish/WindowsBlocker.exe
+          path: publish/

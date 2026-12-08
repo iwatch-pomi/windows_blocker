@@ -9,19 +9,23 @@ URL を入力するだけで、Windows 上のブラウザ全体でそのサイ�
 
 ## 入手方法
 
-### GitHub Actions でビルドされた exe を使う
+### GitHub Actions でビルドされたものを使う
 1. リポジトリの **Actions** タブ → 最新の `build` ワークフローを開く
 2. 下部の **Artifacts** から `WindowsBlocker-win-x64` をダウンロードして展開
-3. `WindowsBlocker.exe` を好きな場所に置く（.NET のインストールは不要）
+3. 展開したフォルダーの**中身をすべて** `C:\Program Files\WindowsBlocker\` にコピーする（.NET のインストールは不要）
+
+`Program Files` に置くのは、管理者しか書き換えられない場所だからです。このアプリは管理者権限で動くので、
+一般ユーザーが書き換えられる場所（デスクトップやダウンロードなど）に置くと、exe や DLL をすり替えられるおそれがあります。
+同じ理由で、.NET の部品を実行時に一時フォルダー（`%TEMP%`）へ展開しない設定でビルドしています（圧縮もしていません）。
 
 ### 自分でビルドする（.NET 8 SDK が必要）
 ```powershell
-dotnet publish src/WindowsBlocker/WindowsBlocker.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o publish
+dotnet publish src/WindowsBlocker/WindowsBlocker.csproj -c Release -o publish
 ```
-`publish\WindowsBlocker.exe` ができます。
+`publish` フォルダーに必要なファイルがそろいます（発行の設定は `WindowsBlocker.csproj` にあります）。中身をすべて `C:\Program Files\WindowsBlocker\` にコピーしてください。
 
 ### 「スマート アプリ コントロールが…ブロックしました」と出る場合
-Windows 11 のスマート アプリ コントロール（SAC）は、署名のない新しい exe を一律でブロックします（特定のアプリだけ許可する設定はありません）。
+Windows 11 のスマート アプリ コントロール（SAC）は、署名のない新しい exe を一律でブロックします（特定のアプリだけ許可する設定はありません。置き場所やビルドの設定を変えても、署名がない限り通りません）。
 ブロック設定はアプリを閉じても残るので、**サイトを追加・解除するときだけ SAC をオフ**にします。
 
 1. 「Windows セキュリティ」→「アプリとブラウザー コントロール」→「スマート アプリ コントロールの設定」→ **オフ**

@@ -14,6 +14,23 @@
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
   </PropertyGroup>
 
+  <!--
+    発行（dotnet publish）の設定。
+    管理者権限で動くアプリなので、.NET の部品を一般ユーザーも書き込める一時フォルダー（%TEMP%\.net）に
+    展開させない。ネイティブ DLL は展開せず exe と同じフォルダーに置き、圧縮もしない。
+    発行されたフォルダーの中身をまとめて C:\Program Files\WindowsBlocker\ に置いて使う。
+  -->
+  <PropertyGroup>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>true</SelfContained>
+    <PublishSingleFile>true</PublishSingleFile>
+    <IncludeNativeLibrariesForSelfExtract>false</IncludeNativeLibrariesForSelfExtract>
+    <IncludeAllContentForSelfExtract>false</IncludeAllContentForSelfExtract>
+    <EnableCompressionInSingleFile>false</EnableCompressionInSingleFile>
+    <DebugType>embedded</DebugType>
+    <SatelliteResourceLanguages>ja;en</SatelliteResourceLanguages>
+  </PropertyGroup>
+
   <ItemGroup>
     <ProjectReference Include="..\WindowsBlocker.Core\WindowsBlocker.Core.csproj" />
   </ItemGroup>
